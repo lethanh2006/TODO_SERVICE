@@ -1,11 +1,7 @@
-import type { Request } from 'express';
-
-export interface AuthenticatedUser extends Record<string, unknown> {
-  _id?: string;
-  id?: string;
+/** Người dùng đã được Gateway xác thực, chuyển tiếp qua header `x-user-payload`. */
+export interface AuthenticatedUser {
+  _id: string;
+  email?: string;
+  username?: string;
   role?: string;
-}
-
-export interface RequestWithAuthenticatedUser extends Request {
-  user?: AuthenticatedUser;
 }

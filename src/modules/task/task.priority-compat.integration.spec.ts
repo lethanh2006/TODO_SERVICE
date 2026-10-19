@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { createConnection, type Connection, Types } from 'mongoose';
-import { Task, TaskSchema, type TaskDocument } from '../../schemas/task.schema';
+import { type Connection, createConnection, Types } from 'mongoose';
+
+import { Task, type TaskDocument, TaskSchema } from '../../schemas/task.schema';
 import type { UserClientService } from '../user-client/user-client.service';
-import { TaskService } from './task.service';
+import { TaskReadService } from './task-read.service';
+import { TaskRepository } from './task.repository';
 
 const mongoUrl = process.env.TODO_TEST_MONGO_URL;
 const integration = mongoUrl ? describe : describe.skip;
 
 integration('Priority sorting with existing production tasks', () => {
   let connection: Connection;
-  let service: TaskService;
+  let service: TaskReadService;
   const assignedTo = new Types.ObjectId();
   const createdBy = new Types.ObjectId();
 
@@ -18,7 +20,7 @@ integration('Priority sorting with existing production tasks', () => {
       dbName: `todo_priority_test_${randomUUID().replaceAll('-', '')}`,
     }).asPromise();
     const model = connection.model<TaskDocument>(Task.name, TaskSchema);
-    // Raw inserts represent documents saved before priorityOrder/progress existed.
+    // Chèn thô để mô phỏng tài liệu được lưu trước khi có priorityOrder/progress.
     await model.collection.insertMany(
       ['high', 'medium', 'low'].map((priority) => ({
         title: priority,
@@ -49,8 +51,8 @@ integration('Priority sorting with existing production tasks', () => {
         Promise.resolve(tasks),
       ),
     };
-    service = new TaskService(
-      model,
+    service = new TaskReadService(
+      new TaskRepository(model),
       userClient as unknown as UserClientService,
     );
   });

@@ -1,8 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
+  type HydratedDocument,
   Schema as MongooseSchema,
   Types,
-  type HydratedDocument,
 } from 'mongoose';
 
 export type TaskDocument = HydratedDocument<Task>;

@@ -5,31 +5,23 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { normalizeRouteTemplate } from '@nrapp/observability';
+import { handleOriginHttpException } from '@nrapp/observability';
+
 import type { RequestWithContext } from '../interfaces/request-context.interface';
-import { StructuredLoggerService } from '../logging/logger';
+import { appLogger } from '../logging/logger';
 
 @Catch()
 @Injectable()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  constructor(
-    private readonly adapterHost: HttpAdapterHost,
-    private readonly logger: StructuredLoggerService,
-  ) {}
+  constructor(private readonly adapterHost: HttpAdapterHost) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const request = http.getRequest<RequestWithContext>();
-    const route =
-      typeof request.route?.path === 'string'
-        ? normalizeRouteTemplate(
-            `${request.baseUrl ?? ''}${request.route.path}`,
-          )
-        : 'unmatched';
-    const result = this.logger.handleHttpException(exception, {
+    const result = handleOriginHttpException(appLogger, exception, {
       requestId: request.requestContext?.requestId,
       method: request.method,
-      route,
+      route: `${request.baseUrl ?? ''}${request.route?.path ?? ''}`,
     });
 
     this.adapterHost.httpAdapter.reply(

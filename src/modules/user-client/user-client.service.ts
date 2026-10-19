@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import {
   BadGatewayException,
   HttpException,
@@ -5,9 +6,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash, createHmac } from 'node:crypto';
 import { Types } from 'mongoose';
-import { StructuredLoggerService } from '../../common/logging/logger';
+
+import { StructuredLoggerService } from '../../common/logging/structured-logger.service';
 import { toError } from '../../common/utils/error.util';
 
 type TaskRow = Record<string, unknown>;

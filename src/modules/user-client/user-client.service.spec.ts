@@ -1,10 +1,11 @@
+import { createHmac } from 'node:crypto';
 import {
   BadGatewayException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { createHmac } from 'node:crypto';
-import type { StructuredLoggerService } from '../../common/logging/logger';
+
+import type { StructuredLoggerService } from '../../common/logging/structured-logger.service';
 import { UserClientService } from './user-client.service';
 
 describe('UserClientService', () => {
@@ -96,9 +97,9 @@ describe('UserClientService', () => {
     fetchMock.mockRejectedValue(timeout);
     const service = new UserClientService(config, logger);
 
-    const error = await service
+    const error = (await service
       .exists('user', 'req-timeout')
-      .catch((caught: unknown) => caught as ServiceUnavailableException);
+      .catch((caught: unknown) => caught)) as ServiceUnavailableException;
 
     expect(error).toBeInstanceOf(ServiceUnavailableException);
     expect(error.cause).toBe(timeout);

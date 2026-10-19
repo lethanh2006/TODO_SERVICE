@@ -6,15 +6,24 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AUTHENTICATED_KEY } from '../decorators/authenticated.decorator';
-import { ROLES_KEY } from '../decorators/roles.decorator';
-import type {
-  AuthenticatedUser,
-  RequestWithAuthenticatedUser,
-} from '../interfaces/authenticated-user.interface';
-import { GatewaySignatureService } from '../security/gateway-signature.service';
-import { parseAuthenticatedUser } from '../utils/authenticated-user.util';
 
+import { AUTHENTICATED_KEY, ROLES_KEY } from '../decorators/access.decorator';
+import type { AuthenticatedUser } from '../interfaces/authenticated-user.interface';
+import type { RequestWithContext } from '../interfaces/request-context.interface';
+import { GatewaySignatureService } from '../security/gateway-signature.service';
+import { decodeUserPayload } from '../utils/authenticated-user.util';
+
+// Chỉ ba thông báo này khác nhau giữa các service; phần còn lại của file giống hệt nhau.
+const MISSING_IDENTITY = { message: 'Unauthorized' };
+const INVALID_IDENTITY = { message: 'Payload người dùng không hợp lệ' };
+const FORBIDDEN = {
+  message: 'Từ chối truy cập: Chỉ Admin được thực hiện thao tác này',
+};
+
+const headerText = (value: string | string[] | undefined) =>
+  typeof value === 'string' ? value : undefined;
+
+/** Route có `@Authenticated()` hoặc `@Roles()` chỉ qua khi danh tính do Gateway ký còn hợp lệ. */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(
@@ -23,64 +32,47 @@ export class RolesGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context
-      .switchToHttp()
-      .getRequest<RequestWithAuthenticatedUser>();
+    const targets = [context.getHandler(), context.getClass()];
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(
       ROLES_KEY,
-      [context.getHandler(), context.getClass()],
+      targets,
     );
     const requiresAuthentication = this.reflector.getAllAndOverride<boolean>(
       AUTHENTICATED_KEY,
-      [context.getHandler(), context.getClass()],
+      targets,
     );
-
     if (!requiredRoles && !requiresAuthentication) return true;
 
-    const encoded = request.headers['x-user-payload'];
-    if (typeof encoded !== 'string') {
-      throw new UnauthorizedException({ message: 'Unauthorized' });
-    }
-
-    this.signatureService.assertTrusted({
-      context: `${request.method.toUpperCase()}:${request.path}`,
-      payload: encoded,
-      requestId: this.headerValue(request.headers['x-request-id']),
-      signature: this.headerValue(request.headers['x-user-signature']),
-      timestamp: this.headerValue(request.headers['x-user-timestamp']),
-    });
-
-    let user: AuthenticatedUser | null;
-    try {
-      user = parseAuthenticatedUser(
-        JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
-      );
-    } catch {
-      user = null;
-    }
-    if (!user) {
-      throw new UnauthorizedException({
-        message: 'Payload người dùng không hợp lệ',
-      });
-    }
+    const request = context.switchToHttp().getRequest<RequestWithContext>();
+    const user = this.authenticate(request);
     request.user = user;
 
-    if (!requiredRoles) return true;
-    const role = user.role?.toLowerCase();
-    if (
-      !role ||
-      !requiredRoles.some((candidate) => candidate.toLowerCase() === role)
-    ) {
-      throw new ForbiddenException({
-        message: 'Từ chối truy cập: Chỉ Admin được thực hiện thao tác này',
-      });
-    }
+    if (requiredRoles) this.assertRole(user, requiredRoles);
     return true;
   }
 
-  private headerValue(
-    value: string | string[] | undefined,
-  ): string | undefined {
-    return typeof value === 'string' ? value : undefined;
+  /** Kiểm tra chữ ký Gateway rồi đọc người dùng từ `x-user-payload`. */
+  private authenticate(request: RequestWithContext): AuthenticatedUser {
+    const payload = headerText(request.headers['x-user-payload']);
+    if (!payload) throw new UnauthorizedException(MISSING_IDENTITY);
+
+    this.signatureService.assertTrusted({
+      context: `${request.method.toUpperCase()}:${request.path}`,
+      payload,
+      requestId: headerText(request.headers['x-request-id']),
+      signature: headerText(request.headers['x-user-signature']),
+      timestamp: headerText(request.headers['x-user-timestamp']),
+    });
+
+    const user = decodeUserPayload(payload);
+    if (!user) throw new UnauthorizedException(INVALID_IDENTITY);
+    return user;
+  }
+
+  private assertRole(user: AuthenticatedUser, requiredRoles: string[]): void {
+    const role = user.role?.toLowerCase();
+    if (!role || !requiredRoles.some((item) => item.toLowerCase() === role)) {
+      throw new ForbiddenException(FORBIDDEN);
+    }
   }
 }

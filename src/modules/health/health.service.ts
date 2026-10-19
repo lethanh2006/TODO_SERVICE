@@ -1,28 +1,33 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { ConnectionStates, type Connection } from 'mongoose';
+import { type Connection, ConnectionStates } from 'mongoose';
+
+export interface Health {
+  status: 'ok' | 'error';
+  service: 'todo';
+  dependencies?: Record<string, 'up' | 'down'>;
+}
 
 @Injectable()
 export class HealthService {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(@InjectConnection() private readonly mongo: Connection) {}
 
-  getHealth(): { status: 'ok'; service: 'todo' } {
+  getLiveness(): Health {
     return { status: 'ok', service: 'todo' };
   }
 
-  getReadiness(): {
-    status: 'ok' | 'error';
-    service: 'todo';
-    dependencies: { mongodb: 'up' | 'down' };
-  } {
-    const mongodb: 'up' | 'down' =
-      this.connection.readyState === ConnectionStates.connected ? 'up' : 'down';
-    const result = {
-      status: mongodb === 'up' ? ('ok' as const) : ('error' as const),
-      service: 'todo' as const,
-      dependencies: { mongodb },
+  getReadiness(): Health {
+    const dependencies: Record<string, 'up' | 'down'> = {
+      mongodb:
+        this.mongo.readyState === ConnectionStates.connected ? 'up' : 'down',
     };
-    if (mongodb === 'down') throw new ServiceUnavailableException(result);
+    const ready = Object.values(dependencies).every((state) => state === 'up');
+    const result: Health = {
+      status: ready ? 'ok' : 'error',
+      service: 'todo',
+      dependencies,
+    };
+    if (!ready) throw new ServiceUnavailableException(result);
     return result;
   }
 }

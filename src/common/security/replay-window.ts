@@ -1,59 +1,38 @@
-interface Entry {
-  key: string;
-  expiresAt: number;
-}
+const SWEEP_INTERVAL_MS = 1_000;
 
-/** Exact expiry in arrival-independent order; never evict an unexpired key. */
+export class ReplayWindowFull extends Error {}
+
+/** Nhớ các chữ ký đã dùng đến khi hết hạn để chặn phát lại; không bao giờ loại chữ ký còn hạn. */
 export class ReplayWindow {
-  private readonly keys = new Set<string>();
-  private readonly heap: Entry[] = [];
+  /** Chữ ký -> thời điểm hết hạn. */
+  private readonly seen = new Map<string, number>();
+  private nextSweepAt = 0;
 
   constructor(private readonly maxEntries = 100_000) {
     if (!Number.isInteger(maxEntries) || maxEntries < 1)
       throw new Error('Invalid replay window capacity');
   }
 
+  /** false nếu chữ ký này đã được dùng và vẫn còn hạn. */
   remember(key: string, expiresAt: number, now: number): boolean {
-    this.prune(now);
-    if (this.keys.has(key)) return false;
-    if (this.keys.size >= this.maxEntries) throw new ReplayWindowFull();
-    this.keys.add(key);
-    const entry = { key, expiresAt };
-    let index = this.heap.length;
-    this.heap.push(entry);
-    while (index > 0) {
-      const parent = (index - 1) >>> 1;
-      if (this.heap[parent].expiresAt <= expiresAt) break;
-      this.heap[index] = this.heap[parent];
-      index = parent;
+    if (now >= this.nextSweepAt) this.sweep(now);
+
+    const previous = this.seen.get(key);
+    if (previous !== undefined && previous >= now) return false;
+
+    if (previous === undefined && this.seen.size >= this.maxEntries) {
+      this.sweep(now);
+      if (this.seen.size >= this.maxEntries) throw new ReplayWindowFull();
     }
-    this.heap[index] = entry;
+    this.seen.set(key, expiresAt);
     return true;
   }
 
-  private prune(now: number): void {
-    // Timestamp validation accepts the exact boundary; retain replay protection there.
-    while (this.heap.length && this.heap[0].expiresAt < now) {
-      this.keys.delete(this.heap[0].key);
-      const last = this.heap.pop()!;
-      if (!this.heap.length) break;
-      let index = 0;
-      while (true) {
-        const left = index * 2 + 1;
-        if (left >= this.heap.length) break;
-        const right = left + 1;
-        const child =
-          right < this.heap.length &&
-          this.heap[right].expiresAt < this.heap[left].expiresAt
-            ? right
-            : left;
-        if (this.heap[child].expiresAt >= last.expiresAt) break;
-        this.heap[index] = this.heap[child];
-        index = child;
-      }
-      this.heap[index] = last;
+  // Quét theo chu kỳ thay vì mỗi lần gọi để chi phí O(n) không rơi vào từng request.
+  private sweep(now: number): void {
+    for (const [key, expiresAt] of this.seen) {
+      if (expiresAt < now) this.seen.delete(key);
     }
+    this.nextSweepAt = now + SWEEP_INTERVAL_MS;
   }
 }
-
-export class ReplayWindowFull extends Error {}

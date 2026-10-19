@@ -1,6 +1,8 @@
-import { AUTHENTICATED_KEY } from '../../common/decorators/authenticated.decorator';
+import {
+  AUTHENTICATED_KEY,
+  ROLES_KEY,
+} from '../../common/decorators/access.decorator';
 import { MANAGEMENT_ROLES } from '../../common/enums/role.enum';
-import { ROLES_KEY } from '../../common/decorators/roles.decorator';
 import { TaskController } from './task.controller';
 
 describe('TaskController role contract', () => {

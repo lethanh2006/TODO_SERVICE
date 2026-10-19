@@ -1,7 +1,8 @@
 import dns from 'node:dns';
-import { flushLogger, logException } from '@nrapp/observability';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { flushLogger, logException } from '@nrapp/observability';
+
 import { AppModule } from './app.module';
 import { appLogger, nestLogger } from './common/logging/logger';
 
@@ -12,7 +13,13 @@ async function bootstrap(): Promise<void> {
   app.enableCors();
   app.enableShutdownHooks();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  await app.listen(process.env.PORT ?? 5003);
+
+  const port = Number(process.env.PORT) || 5003;
+  await app.listen(port);
+  appLogger.info(
+    { 'event.name': 'service.started', 'server.port': port },
+    'Todo service đã khởi động',
+  );
 }
 
 void bootstrap().catch(async (error: unknown) => {

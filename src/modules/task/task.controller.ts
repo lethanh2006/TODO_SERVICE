@@ -10,26 +10,31 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { Authenticated } from '../../common/decorators/authenticated.decorator';
+
+import { Authenticated, Roles } from '../../common/decorators/access.decorator';
 import { MANAGEMENT_ROLES } from '../../common/enums/role.enum';
-import { Roles } from '../../common/decorators/roles.decorator';
-import type { RequestWithContext } from '../../common/interfaces/request-context.interface';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import type { RequestWithContext } from '../../common/interfaces/request-context.interface';
 import { AssignTaskDto } from './dto/assign-task.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { MyTaskQueryDto, TaskQueryDto } from './dto/task-query.dto';
 import { UpcomingDeadlineQueryDto } from './dto/upcoming-deadline-query.dto';
 import { UpdateTaskDeadlineDto } from './dto/update-task-deadline.dto';
-import { UpdateTaskDto } from './dto/update-task.dto';
 import { UpdateTaskPriorityDto } from './dto/update-task-priority.dto';
 import { UpdateTaskProgressDto } from './dto/update-task-progress.dto';
 import { UpdateTaskStatusDto } from './dto/update-task-status.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
+import { TaskReadService } from './task-read.service';
 import { TaskService } from './task.service';
 
+/** Công việc: nhân viên xem và cập nhật việc được giao; nhóm quản lý tạo, giao, sửa và xóa việc. */
 @Controller('api/todo')
 @UseGuards(RolesGuard)
 export class TaskController {
-  constructor(private readonly taskService: TaskService) {}
+  constructor(
+    private readonly taskService: TaskService,
+    private readonly taskReadService: TaskReadService,
+  ) {}
 
   @Get('my-tasks')
   @Authenticated()
@@ -37,7 +42,7 @@ export class TaskController {
     @Query() query: MyTaskQueryDto,
     @Req() request: RequestWithContext,
   ) {
-    return this.taskService.findMine(
+    return this.taskReadService.findMine(
       request.user!,
       query,
       this.userPayload(request),
@@ -118,7 +123,7 @@ export class TaskController {
   @Get('overdue')
   @Authenticated()
   getOverdue(@Req() request: RequestWithContext) {
-    return this.taskService.getOverdue(
+    return this.taskReadService.getOverdue(
       request.user!,
       this.userPayload(request),
       this.requestId(request),
@@ -131,7 +136,7 @@ export class TaskController {
     @Query() query: UpcomingDeadlineQueryDto,
     @Req() request: RequestWithContext,
   ) {
-    return this.taskService.getUpcomingDeadline(
+    return this.taskReadService.getUpcomingDeadline(
       query.days,
       request.user!,
       this.userPayload(request),
@@ -142,7 +147,7 @@ export class TaskController {
   @Get()
   @Roles(...MANAGEMENT_ROLES)
   getAll(@Query() query: TaskQueryDto, @Req() request: RequestWithContext) {
-    return this.taskService.findAll(
+    return this.taskReadService.findAll(
       query,
       this.userPayload(request),
       this.requestId(request),
@@ -152,7 +157,7 @@ export class TaskController {
   @Get(':id')
   @Authenticated()
   getOne(@Param('id') id: string, @Req() request: RequestWithContext) {
-    return this.taskService.findOne(
+    return this.taskReadService.findOne(
       id,
       request.user!,
       this.userPayload(request),

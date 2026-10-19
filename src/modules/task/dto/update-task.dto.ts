@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsIn,
   IsISO8601,
@@ -6,7 +7,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+
 import type { TaskPriority } from '../../../schemas/task.schema';
 
 export class UpdateTaskDto {

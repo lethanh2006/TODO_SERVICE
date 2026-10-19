@@ -1,5 +1,6 @@
-import { IsIn, IsNotEmpty } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { IsIn, IsNotEmpty } from 'class-validator';
+
 import type { TaskPriority } from '../../../schemas/task.schema';
 
 export class UpdateTaskPriorityDto {
