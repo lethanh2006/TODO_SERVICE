@@ -119,7 +119,9 @@ describe('TaskRepository', () => {
   describe('cập nhật', () => {
     it('updateById trả bản mới và chạy validator', async () => {
       const { repository, model } = createRepository();
-      model.findByIdAndUpdate.mockResolvedValue({ _id: 'x' });
+      model.findByIdAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ _id: 'x' }),
+      });
 
       await repository.updateById('x', { $set: { progress: 5 } });
 
@@ -132,7 +134,9 @@ describe('TaskRepository', () => {
 
     it('updateWhere chỉ ghi khi điều kiện còn đúng', async () => {
       const { repository, model } = createRepository();
-      model.findOneAndUpdate.mockResolvedValue(null);
+      model.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(
         repository.updateWhere(

@@ -55,10 +55,9 @@ export class TaskRepository {
     id: string,
     update: UpdateQuery<TaskDocument>,
   ): Promise<TaskDocument | null> {
-    return this.model.findByIdAndUpdate(id, update, {
-      new: true,
-      runValidators: true,
-    });
+    return this.model
+      .findByIdAndUpdate(id, update, { new: true, runValidators: true })
+      .exec();
   }
 
   /** Cập nhật có điều kiện; null nghĩa là task đã đổi so với lúc đọc. */
@@ -66,10 +65,9 @@ export class TaskRepository {
     filter: QueryFilter<TaskDocument>,
     update: UpdateQuery<TaskDocument>,
   ): Promise<TaskDocument | null> {
-    return this.model.findOneAndUpdate(filter, update, {
-      new: true,
-      runValidators: true,
-    });
+    return this.model
+      .findOneAndUpdate(filter, update, { new: true, runValidators: true })
+      .exec();
   }
 
   deleteById(id: string): Promise<TaskDocument | null> {
