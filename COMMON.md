@@ -34,5 +34,3 @@ dùng lấy qua User service nên không có join trong DB. Dữ liệu là CRUD
 xếp và phân trang (`limit` tối đa 100), không cần giao dịch; kho nào cũng được, giữ
 MongoDB vì đã có sẵn và không đáng thêm một engine. `GET /my-tasks` chạm Mongo một lần
 (`find` và `count` song song) và có cache 5 giây.
-
-Đánh giá đầy đủ và các quyết định đang chờ: [docs/DATA_STORES.md](../docs/DATA_STORES.md).
