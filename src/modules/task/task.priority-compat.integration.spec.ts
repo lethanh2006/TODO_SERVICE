@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { type Connection, createConnection, Types } from 'mongoose';
+import {
+  type Connection,
+  createConnection,
+  type Schema,
+  Types,
+} from 'mongoose';
 
 import { Task, type TaskDocument, TaskSchema } from '../../schemas/task.schema';
 import type { UserClientService } from '../user-client/user-client.service';
@@ -19,7 +24,12 @@ integration('Priority sorting with existing production tasks', () => {
     connection = await createConnection(mongoUrl!, {
       dbName: `todo_priority_test_${randomUUID().replaceAll('-', '')}`,
     }).asPromise();
-    const model = connection.model<TaskDocument>(Task.name, TaskSchema);
+    // Repository nhận Model<XDocument> như @InjectModel, còn schema là Schema<X>: bỏ kiểu
+    // của schema giống MongooseModule.forFeature, nếu không strictFunctionTypes báo lệch.
+    const model = connection.model<TaskDocument>(
+      Task.name,
+      TaskSchema as Schema,
+    );
     // Chèn thô để mô phỏng tài liệu được lưu trước khi có priorityOrder/progress.
     await model.collection.insertMany(
       ['high', 'medium', 'low'].map((priority) => ({
