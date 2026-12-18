@@ -1,11 +1,6 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
 import { isValidObjectId } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { type AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { isManagementRole } from '../../common/utils/role.util';
 import type { TaskStatus } from '../../schemas/task.schema';
@@ -20,12 +15,8 @@ function matchesId(value: unknown, expected: string): boolean {
 
 export function assertValidId(id: string): void {
   if (!isValidObjectId(id)) {
-    throw new BadRequestException({ message: 'ID công việc không hợp lệ' });
+    throw new AppException('TASK_ID_INVALID');
   }
-}
-
-export function taskNotFound(): NotFoundException {
-  return new NotFoundException({ message: 'Không tìm thấy công việc' });
 }
 
 /** Chỉ người được giao hoặc nhóm quản trị mới được xem công việc. */
@@ -35,25 +26,19 @@ export function assertCanAccess(
 ): void {
   const assigned = matchesId(task.assignedTo, user._id);
   if (!assigned && !isManagementRole(user.role)) {
-    throw new ForbiddenException({
-      message: 'Từ chối truy cập: Không được giao công việc này',
-    });
+    throw new AppException('TASK_ACCESS_DENIED');
   }
 }
 
-export function assertManagement(
-  user: AuthenticatedUser,
-  message: string,
-): void {
-  if (!isManagementRole(user.role)) throw new ForbiddenException({ message });
+export function assertManagement(user: AuthenticatedUser): void {
+  if (!isManagementRole(user.role)) {
+    throw new AppException('TASK_MANAGEMENT_ONLY');
+  }
 }
 
 /** Việc đã xong hoặc đã huỷ bị khoá, không cho thay đổi. */
-export function assertNotClosed(
-  task: { status: TaskStatus },
-  message: string,
-): void {
+export function assertNotClosed(task: { status: TaskStatus }): void {
   if (task.status === 'done' || task.status === 'cancelled') {
-    throw new ConflictException({ message });
+    throw new AppException('TASK_CLOSED');
   }
 }

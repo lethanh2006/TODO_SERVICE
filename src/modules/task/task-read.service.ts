@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { QueryFilter } from 'mongoose';
 
+import { AppException } from '../../common/errors/app.exception';
 import { type AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { ReadCache } from '../../common/utils/read-cache';
 import { isManagementRole } from '../../common/utils/role.util';
 import type { TaskDocument } from '../../schemas/task.schema';
 import { MyTaskQueryDto, TaskQueryDto } from './dto/task-query.dto';
-import { assertCanAccess, assertValidId, taskNotFound } from './task-access';
-import { fail, rethrowOrFail } from './task-errors';
+import { assertCanAccess, assertValidId } from './task-access';
 import { toPlainTask } from './task-presenter';
 import { buildTaskFilter, buildTaskSort } from './task-query';
 import { TaskRepository } from './task.repository';
@@ -36,67 +36,47 @@ export class TaskReadService {
   }
 
   async findAll(query: TaskQueryDto) {
-    try {
-      return await this.findPage(query, {});
-    } catch (error) {
-      fail(error, 'Lỗi khi lấy danh sách công việc');
-    }
+    return this.findPage(query, {});
   }
 
   async findMine(user: AuthenticatedUser, query: MyTaskQueryDto) {
-    try {
-      const userId = user._id;
-      const generation = this.mineReads.generation;
-      const key = JSON.stringify([
-        generation,
-        userId,
-        user.role?.toLowerCase() ?? '',
-        query.page ?? 1,
-        query.limit ?? 20,
-        query.status ?? null,
-        query.priority ?? null,
-        query.search?.trim() || null,
-        query.sortBy ?? null,
-        query.order ?? null,
-        query.deadlineFrom ?? null,
-        query.deadlineTo ?? null,
-      ]);
-      return await this.mineReads.read(key, generation, () =>
-        this.findPage(query, { assignedTo: userId }),
-      );
-    } catch (error) {
-      fail(error, 'Lỗi khi lấy danh sách công việc');
-    }
+    const userId = user._id;
+    const generation = this.mineReads.generation;
+    const key = JSON.stringify([
+      generation,
+      userId,
+      user.role?.toLowerCase() ?? '',
+      query.page ?? 1,
+      query.limit ?? 20,
+      query.status ?? null,
+      query.priority ?? null,
+      query.search?.trim() || null,
+      query.sortBy ?? null,
+      query.order ?? null,
+      query.deadlineFrom ?? null,
+      query.deadlineTo ?? null,
+    ]);
+    return this.mineReads.read(key, generation, () =>
+      this.findPage(query, { assignedTo: userId }),
+    );
   }
 
   async findOne(id: string, user: AuthenticatedUser) {
-    try {
-      assertValidId(id);
-      const task = await this.tasks.findLeanById(id);
-      if (!task) throw taskNotFound();
-      assertCanAccess(task, user);
-      return { task: toPlainTask(task) };
-    } catch (error) {
-      rethrowOrFail(error, 'Lỗi khi lấy chi tiết công việc');
-    }
+    assertValidId(id);
+    const task = await this.tasks.findLeanById(id);
+    if (!task) throw new AppException('TASK_NOT_FOUND');
+    assertCanAccess(task, user);
+    return { task: toPlainTask(task) };
   }
 
   async getOverdue(user: AuthenticatedUser) {
-    try {
-      return await this.listByDeadline({ $lt: new Date() }, user);
-    } catch (error) {
-      fail(error, 'Lỗi khi lấy danh sách công việc quá hạn');
-    }
+    return this.listByDeadline({ $lt: new Date() }, user);
   }
 
   async getUpcomingDeadline(days: number, user: AuthenticatedUser) {
-    try {
-      const now = new Date();
-      const future = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-      return await this.listByDeadline({ $gte: now, $lte: future }, user);
-    } catch (error) {
-      fail(error, 'Lỗi khi lấy danh sách công việc sắp đến hạn');
-    }
+    const now = new Date();
+    const future = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+    return this.listByDeadline({ $gte: now, $lte: future }, user);
   }
 
   /** Việc chưa xong có hạn chót khớp điều kiện; người không phải quản lý chỉ thấy việc của mình. */

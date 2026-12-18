@@ -1,8 +1,5 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import 'reflect-metadata';
+
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -177,7 +174,7 @@ describe('TaskReadService', () => {
 
     await expect(
       service.findOne(TASK_ID, { _id: USER_ID, role: 'waiter' }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toMatchObject({ code: 'TASK_ACCESS_DENIED' });
   });
 
   it('từ chối ID sai định dạng trước khi truy vấn chi tiết', async () => {
@@ -185,7 +182,7 @@ describe('TaskReadService', () => {
 
     await expect(
       service.findOne('khong-phai-object-id', { _id: USER_ID, role: 'user' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({ code: 'TASK_ID_INVALID' });
     expect(tasks.findLeanById).not.toHaveBeenCalled();
   });
 
@@ -195,7 +192,7 @@ describe('TaskReadService', () => {
 
     await expect(
       service.findOne(TASK_ID, { _id: USER_ID, role: 'user' }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' });
   });
 
   it('trả chi tiết cho khối quản trị', async () => {

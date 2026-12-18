@@ -1,9 +1,3 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
-
 import type { MyTaskQueryDto } from './dto/task-query.dto';
 import type { UpdateTaskDto } from './dto/update-task.dto';
 import { TaskReadService } from './task-read.service';
@@ -74,7 +68,7 @@ describe('TaskService', () => {
         { title: 'Không hợp lệ' },
         { _id: USER_ID, role: 'user' },
       ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toMatchObject({ code: 'TASK_MANAGEMENT_ONLY' });
     expect(tasks.updateById).not.toHaveBeenCalled();
   });
 
@@ -83,7 +77,7 @@ describe('TaskService', () => {
 
     await expect(
       service.update(TASK_ID, {}, { _id: MANAGER_ID, role: 'manager' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({ code: 'TASK_UPDATE_EMPTY' });
     expect(tasks.updateById).not.toHaveBeenCalled();
   });
 
@@ -100,7 +94,10 @@ describe('TaskService', () => {
         _id: USER_ID,
         role: 'user',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({
+      code: 'TASK_STATUS_TRANSITION_INVALID',
+      message: 'Không thể chuyển trạng thái công việc từ todo sang done',
+    });
     expect(tasks.updateWhere).not.toHaveBeenCalled();
   });
 
@@ -171,7 +168,7 @@ describe('TaskService', () => {
         _id: USER_ID,
         role: 'user',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ code: 'TASK_CHANGED' });
   });
 
   it('giao việc bằng điều kiện trạng thái để không đè cập nhật đồng thời', async () => {
@@ -211,7 +208,7 @@ describe('TaskService', () => {
 
     await expect(
       service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ code: 'TASK_CHANGED' });
   });
 
   it.each(['done', 'cancelled'] as const)(
@@ -226,7 +223,7 @@ describe('TaskService', () => {
 
       await expect(
         service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }),
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ code: 'TASK_CLOSED' });
       expect(tasks.updateWhere).not.toHaveBeenCalled();
     },
   );
@@ -239,7 +236,7 @@ describe('TaskService', () => {
           _id: USER_ID,
           role: 'waiter',
         }),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      ).rejects.toMatchObject({ code: 'TASK_MANAGEMENT_ONLY' });
     });
 
     it('chặn đổi hạn chót về thời điểm quá khứ', async () => {
@@ -253,7 +250,7 @@ describe('TaskService', () => {
           _id: MANAGER_ID,
           role: 'manager',
         }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toMatchObject({ code: 'TASK_DEADLINE_NOT_FUTURE' });
     });
 
     it('chặn đổi hạn chót khi công việc đã xong hoặc huỷ', async () => {
@@ -264,7 +261,7 @@ describe('TaskService', () => {
           _id: MANAGER_ID,
           role: 'manager',
         }),
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ code: 'TASK_CLOSED' });
     });
 
     it('cập nhật hạn chót thành công', async () => {
@@ -296,7 +293,7 @@ describe('TaskService', () => {
       });
       await expect(
         service.updateProgress(TASK_ID, 50, { _id: USER_ID, role: 'waiter' }),
-      ).rejects.toBeInstanceOf(ConflictException);
+      ).rejects.toMatchObject({ code: 'TASK_PROGRESS_NOT_IN_PROGRESS' });
     });
 
     it('chặn người dùng khác không được giao cập nhật tiến độ', async () => {
@@ -308,7 +305,7 @@ describe('TaskService', () => {
       });
       await expect(
         service.updateProgress(TASK_ID, 50, { _id: USER_ID, role: 'waiter' }),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      ).rejects.toMatchObject({ code: 'TASK_ACCESS_DENIED' });
     });
 
     it('cập nhật tiến độ thành công khi người được giao gọi', async () => {
@@ -369,9 +366,9 @@ describe('TaskService', () => {
 
       await expect(
         service.update(TASK_ID, { title: 'Sửa' }, manager),
-      ).rejects.toMatchObject({ status: 404 });
+      ).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' });
       await expect(service.remove(TASK_ID)).rejects.toMatchObject({
-        status: 404,
+        code: 'TASK_NOT_FOUND',
       });
 
       expect(invalidate).not.toHaveBeenCalled();
