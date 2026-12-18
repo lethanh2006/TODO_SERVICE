@@ -8,7 +8,7 @@
 4. `TaskController` nhận request đã xác thực rồi gọi `TaskService` (tạo, giao, cập nhật, đổi trạng thái, xóa) hoặc `TaskReadService` (danh sách, chi tiết, quá hạn/sắp đến hạn). Mọi thao tác ghi gọi `TaskReadService.invalidateMine()` để bỏ bộ nhớ đệm 5 giây của `GET /my-tasks`; quy tắc quyền và trạng thái nằm ở `task-access.ts`, `task-transitions.ts`, dựng truy vấn ở `task-query.ts`. Mọi truy vấn MongoDB nằm trong `task.repository.ts`; bộ nhớ đệm dùng `ReadCache` ở `common/utils/read-cache.ts`. `common/enums/role.enum.ts` định nghĩa role; `common/utils/role.util.ts` kiểm tra nhóm quản lý. Kiểu user và request nằm trong `common/interfaces`.
 5. Khi có lỗi, `common/filters/global-exception.filter.ts` gọi `StructuredLoggerService.handleHttpException` để trả lỗi theo hợp đồng hiện tại và ghi log. `common/logging/logger.ts` tập trung logger, adapter Nest và `LoggerLifecycleService` để flush log khi dừng ứng dụng.
 
-`common` chỉ chứa thành phần dùng xuyên module. Nghiệp vụ công việc, gọi User service, DTO và schema nằm tại module/schema tương ứng. Chữ ký Gateway, cửa sổ chống phát lại và việc flush log đều được dùng khi chạy production.
+`common` chỉ chứa thành phần dùng xuyên module. Nghiệp vụ công việc, DTO và schema nằm tại module/schema tương ứng. Todo không gọi service nào khác: người được giao đã được Gateway kiểm tra tồn tại bên User trước khi tạo hoặc giao việc, và Gateway thay id `createdBy`/`assignedTo` bằng thông tin người (tên; thêm email, vai trò khi người xem là admin) ở danh sách quản lý, chi tiết, quá hạn và sắp đến hạn. Chữ ký Gateway, cửa sổ chống phát lại và việc flush log đều được dùng khi chạy production.
 
 Chạy kiểm tra: `npm run format:check`, `npm run lint`, `npm run build`, `npm test -- --runInBand`.
 
@@ -30,7 +30,7 @@ ngẫu nhiên; không đặt biến này thì chỉ chạy các bài unit test.
 ## Kho dữ liệu
 
 MongoDB, một collection `tasks`. Người tạo và người được giao chỉ là id, thông tin người
-dùng lấy qua User service nên không có join trong DB. Dữ liệu là CRUD thuần với lọc, sắp
+dùng do Gateway ghép từ User và Auth nên không có join trong DB. Dữ liệu là CRUD thuần với lọc, sắp
 xếp và phân trang (`limit` tối đa 100), không cần giao dịch; kho nào cũng được, giữ
 MongoDB vì đã có sẵn và không đáng thêm một engine. `GET /my-tasks` chạm Mongo một lần
 (`find` và `count` song song) và có cache 5 giây.

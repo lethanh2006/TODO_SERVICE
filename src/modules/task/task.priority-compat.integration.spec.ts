@@ -7,7 +7,6 @@ import {
 } from 'mongoose';
 
 import { Task, type TaskDocument, TaskSchema } from '../../schemas/task.schema';
-import type { UserClientService } from '../user-client/user-client.service';
 import { TaskReadService } from './task-read.service';
 import { TaskRepository } from './task.repository';
 
@@ -56,15 +55,7 @@ integration('Priority sorting with existing production tasks', () => {
       assignedTo: new Types.ObjectId(),
       createdBy,
     });
-    const userClient = {
-      enrichTasks: jest.fn((tasks: Record<string, unknown>[]) =>
-        Promise.resolve(tasks),
-      ),
-    };
-    service = new TaskReadService(
-      new TaskRepository(model),
-      userClient as unknown as UserClientService,
-    );
+    service = new TaskReadService(new TaskRepository(model));
   });
 
   afterAll(async () => {
@@ -78,8 +69,6 @@ integration('Priority sorting with existing production tasks', () => {
     const result = await service.findMine(
       { _id: assignedTo.toHexString(), role: 'user' },
       { sortBy: 'priority', order: 'desc', page: 1, limit: 20 },
-      undefined,
-      'priority-compat',
     );
     expect(result.tasks.map((task) => task.title)).toEqual([
       'urgent',
@@ -91,18 +80,14 @@ integration('Priority sorting with existing production tasks', () => {
   });
 
   it('keeps assignee/creator filters and pagination when sorting ascending', async () => {
-    const result = await service.findAll(
-      {
-        assignedTo: assignedTo.toHexString(),
-        createdBy: createdBy.toHexString(),
-        sortBy: 'priority',
-        order: 'asc',
-        page: 2,
-        limit: 2,
-      },
-      undefined,
-      'priority-compat-page',
-    );
+    const result = await service.findAll({
+      assignedTo: assignedTo.toHexString(),
+      createdBy: createdBy.toHexString(),
+      sortBy: 'priority',
+      order: 'asc',
+      page: 2,
+      limit: 2,
+    });
     expect(result.tasks.map((task) => task.title)).toEqual(['high', 'urgent']);
     expect(result.pagination).toEqual({
       page: 2,

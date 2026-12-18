@@ -42,12 +42,7 @@ export class TaskController {
     @Query() query: MyTaskQueryDto,
     @Req() request: RequestWithContext,
   ) {
-    return this.taskReadService.findMine(
-      request.user!,
-      query,
-      this.userPayload(request),
-      this.requestId(request),
-    );
+    return this.taskReadService.findMine(request.user!, query);
   }
 
   @Patch(':id/status')
@@ -63,21 +58,13 @@ export class TaskController {
   @Post()
   @Roles(...MANAGEMENT_ROLES)
   create(@Body() body: CreateTaskDto, @Req() request: RequestWithContext) {
-    return this.taskService.create(
-      body,
-      request.user!,
-      this.requestId(request),
-    );
+    return this.taskService.create(body, request.user!);
   }
 
   @Patch(':id/assign')
   @Roles(...MANAGEMENT_ROLES)
-  assign(
-    @Param('id') id: string,
-    @Body() body: AssignTaskDto,
-    @Req() request: RequestWithContext,
-  ) {
-    return this.taskService.assign(id, body, this.requestId(request));
+  assign(@Param('id') id: string, @Body() body: AssignTaskDto) {
+    return this.taskService.assign(id, body);
   }
 
   @Patch(':id')
@@ -123,11 +110,7 @@ export class TaskController {
   @Get('overdue')
   @Authenticated()
   getOverdue(@Req() request: RequestWithContext) {
-    return this.taskReadService.getOverdue(
-      request.user!,
-      this.userPayload(request),
-      this.requestId(request),
-    );
+    return this.taskReadService.getOverdue(request.user!);
   }
 
   @Get('upcoming-deadline')
@@ -136,47 +119,24 @@ export class TaskController {
     @Query() query: UpcomingDeadlineQueryDto,
     @Req() request: RequestWithContext,
   ) {
-    return this.taskReadService.getUpcomingDeadline(
-      query.days,
-      request.user!,
-      this.userPayload(request),
-      this.requestId(request),
-    );
+    return this.taskReadService.getUpcomingDeadline(query.days, request.user!);
   }
 
   @Get()
   @Roles(...MANAGEMENT_ROLES)
-  getAll(@Query() query: TaskQueryDto, @Req() request: RequestWithContext) {
-    return this.taskReadService.findAll(
-      query,
-      this.userPayload(request),
-      this.requestId(request),
-    );
+  getAll(@Query() query: TaskQueryDto) {
+    return this.taskReadService.findAll(query);
   }
 
   @Get(':id')
   @Authenticated()
   getOne(@Param('id') id: string, @Req() request: RequestWithContext) {
-    return this.taskReadService.findOne(
-      id,
-      request.user!,
-      this.userPayload(request),
-      this.requestId(request),
-    );
+    return this.taskReadService.findOne(id, request.user!);
   }
 
   @Delete(':id')
   @Roles(...MANAGEMENT_ROLES)
   remove(@Param('id') id: string) {
     return this.taskService.remove(id);
-  }
-
-  private requestId(request: RequestWithContext): string {
-    return request.requestContext?.requestId ?? '';
-  }
-
-  private userPayload(request: RequestWithContext): string | undefined {
-    const value = request.headers['x-user-payload'];
-    return typeof value === 'string' ? value : undefined;
   }
 }

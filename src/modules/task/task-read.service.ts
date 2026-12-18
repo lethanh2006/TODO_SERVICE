@@ -5,7 +5,6 @@ import { type AuthenticatedUser } from '../../common/interfaces/authenticated-us
 import { ReadCache } from '../../common/utils/read-cache';
 import { isManagementRole } from '../../common/utils/role.util';
 import type { TaskDocument } from '../../schemas/task.schema';
-import { UserClientService } from '../user-client/user-client.service';
 import { MyTaskQueryDto, TaskQueryDto } from './dto/task-query.dto';
 import { assertCanAccess, assertValidId, taskNotFound } from './task-access';
 import { fail, rethrowOrFail } from './task-errors';
@@ -29,34 +28,22 @@ type TaskPageResult = {
 export class TaskReadService {
   private readonly mineReads = new ReadCache<TaskPageResult>(MINE_CACHE_TTL_MS);
 
-  constructor(
-    private readonly tasks: TaskRepository,
-    private readonly userClient: UserClientService,
-  ) {}
+  constructor(private readonly tasks: TaskRepository) {}
 
   /** Các thao tác ghi gọi hàm này để trang "việc của tôi" đã cache không bị cũ. */
   invalidateMine(): void {
     this.mineReads.invalidate();
   }
 
-  async findAll(
-    query: TaskQueryDto,
-    userPayload: string | undefined,
-    requestId: string,
-  ) {
+  async findAll(query: TaskQueryDto) {
     try {
-      return await this.findPage(query, {}, userPayload, requestId);
+      return await this.findPage(query, {});
     } catch (error) {
       fail(error, 'Lỗi khi lấy danh sách công việc');
     }
   }
 
-  async findMine(
-    user: AuthenticatedUser,
-    query: MyTaskQueryDto,
-    userPayload: string | undefined,
-    requestId: string,
-  ) {
+  async findMine(user: AuthenticatedUser, query: MyTaskQueryDto) {
     try {
       const userId = user._id;
       const generation = this.mineReads.generation;
@@ -75,73 +62,38 @@ export class TaskReadService {
         query.deadlineTo ?? null,
       ]);
       return await this.mineReads.read(key, generation, () =>
-        this.findPage(
-          query,
-          { assignedTo: userId },
-          userPayload,
-          requestId,
-          false,
-        ),
+        this.findPage(query, { assignedTo: userId }),
       );
     } catch (error) {
       fail(error, 'Lỗi khi lấy danh sách công việc');
     }
   }
 
-  async findOne(
-    id: string,
-    user: AuthenticatedUser,
-    userPayload: string | undefined,
-    requestId: string,
-  ) {
+  async findOne(id: string, user: AuthenticatedUser) {
     try {
       assertValidId(id);
       const task = await this.tasks.findLeanById(id);
       if (!task) throw taskNotFound();
       assertCanAccess(task, user);
-      const [enriched] = await this.userClient.enrichTasks(
-        [task],
-        userPayload,
-        requestId,
-      );
-      return { task: toPlainTask(enriched) };
+      return { task: toPlainTask(task) };
     } catch (error) {
       rethrowOrFail(error, 'Lỗi khi lấy chi tiết công việc');
     }
   }
 
-  async getOverdue(
-    user: AuthenticatedUser,
-    userPayload: string | undefined,
-    requestId: string,
-  ) {
+  async getOverdue(user: AuthenticatedUser) {
     try {
-      return await this.listByDeadline(
-        { $lt: new Date() },
-        user,
-        userPayload,
-        requestId,
-      );
+      return await this.listByDeadline({ $lt: new Date() }, user);
     } catch (error) {
       fail(error, 'Lỗi khi lấy danh sách công việc quá hạn');
     }
   }
 
-  async getUpcomingDeadline(
-    days: number,
-    user: AuthenticatedUser,
-    userPayload: string | undefined,
-    requestId: string,
-  ) {
+  async getUpcomingDeadline(days: number, user: AuthenticatedUser) {
     try {
       const now = new Date();
       const future = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-      return await this.listByDeadline(
-        { $gte: now, $lte: future },
-        user,
-        userPayload,
-        requestId,
-      );
+      return await this.listByDeadline({ $gte: now, $lte: future }, user);
     } catch (error) {
       fail(error, 'Lỗi khi lấy danh sách công việc sắp đến hạn');
     }
@@ -151,8 +103,6 @@ export class TaskReadService {
   private async listByDeadline(
     deadline: QueryFilter<TaskDocument>['deadline'],
     user: AuthenticatedUser,
-    userPayload: string | undefined,
-    requestId: string,
   ) {
     const filter: QueryFilter<TaskDocument> = {
       deadline,
@@ -162,13 +112,8 @@ export class TaskReadService {
       filter.assignedTo = user._id;
     }
     const rows = await this.tasks.findByDeadline(filter);
-    const enriched = await this.userClient.enrichTasks(
-      rows,
-      userPayload,
-      requestId,
-    );
     return {
-      tasks: enriched.map((t) => toPlainTask(t)),
+      tasks: rows.map((t) => toPlainTask(t)),
       total: rows.length,
     };
   }
@@ -176,9 +121,6 @@ export class TaskReadService {
   private async findPage(
     query: MyTaskQueryDto | TaskQueryDto,
     baseFilter: QueryFilter<TaskDocument>,
-    userPayload: string | undefined,
-    requestId: string,
-    enrichUsers = true,
   ): Promise<TaskPageResult> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -190,15 +132,8 @@ export class TaskReadService {
       page,
       limit,
     );
-    const enrichedTasks = enrichUsers
-      ? await this.userClient.enrichTasks(rows, userPayload, requestId)
-      : rows;
     return {
-      // Web nhân viên chỉ cần các trường của task ở /my-tasks. Bỏ lượt gọi User
-      // Service giúp danh sách quan trọng này vẫn dùng được khi service đó chậm.
-      // Danh sách của quản lý vẫn lấy thông tin người được giao/người tạo nhờ giá
-      // trị mặc định ở trên.
-      tasks: enrichedTasks.map((t) => toPlainTask(t)),
+      tasks: rows.map((t) => toPlainTask(t)),
       pagination: {
         page,
         limit,

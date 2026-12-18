@@ -4,7 +4,6 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 
-import type { UserClientService } from '../user-client/user-client.service';
 import type { MyTaskQueryDto } from './dto/task-query.dto';
 import type { UpdateTaskDto } from './dto/update-task.dto';
 import { TaskReadService } from './task-read.service';
@@ -25,22 +24,11 @@ function createHarness() {
     deleteById: jest.fn(),
     findPage: jest.fn(),
   };
-  const userClient = {
-    enrichTasks: jest.fn(),
-    exists: jest.fn(),
-  };
   const repository = tasks as unknown as TaskRepository;
-  const reads = new TaskReadService(
-    repository,
-    userClient as unknown as UserClientService,
-  );
-  const service = new TaskService(
-    repository,
-    userClient as unknown as UserClientService,
-    reads,
-  );
+  const reads = new TaskReadService(repository);
+  const service = new TaskService(repository, reads);
 
-  return { service, reads, tasks, userClient };
+  return { service, reads, tasks };
 }
 
 describe('TaskService', () => {
@@ -187,13 +175,12 @@ describe('TaskService', () => {
   });
 
   it('giao việc bằng điều kiện trạng thái để không đè cập nhật đồng thời', async () => {
-    const { service, tasks, userClient } = createHarness();
+    const { service, tasks } = createHarness();
     tasks.findById.mockResolvedValue({
       _id: TASK_ID,
       assignedTo: USER_ID,
       status: 'in_progress',
     });
-    userClient.exists.mockResolvedValue(true);
     const updated = {
       _id: TASK_ID,
       assignedTo: OTHER_USER_ID,
@@ -202,7 +189,7 @@ describe('TaskService', () => {
     tasks.updateWhere.mockResolvedValue(updated);
 
     await expect(
-      service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }, 'request-5'),
+      service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }),
     ).resolves.toEqual({
       message: 'Giao lại công việc thành công',
       task: updated,
@@ -214,24 +201,23 @@ describe('TaskService', () => {
   });
 
   it('báo xung đột nếu việc bị đổi trong lúc giao lại', async () => {
-    const { service, tasks, userClient } = createHarness();
+    const { service, tasks } = createHarness();
     tasks.findById.mockResolvedValue({
       _id: TASK_ID,
       assignedTo: USER_ID,
       status: 'todo',
     });
-    userClient.exists.mockResolvedValue(true);
     tasks.updateWhere.mockResolvedValue(null);
 
     await expect(
-      service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }, 'request-race'),
+      service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it.each(['done', 'cancelled'] as const)(
     'không giao lại công việc ở trạng thái %s',
     async (status) => {
-      const { service, tasks, userClient } = createHarness();
+      const { service, tasks } = createHarness();
       tasks.findById.mockResolvedValue({
         _id: TASK_ID,
         assignedTo: USER_ID,
@@ -239,9 +225,8 @@ describe('TaskService', () => {
       });
 
       await expect(
-        service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }, 'request-6'),
+        service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }),
       ).rejects.toBeInstanceOf(ConflictException);
-      expect(userClient.exists).not.toHaveBeenCalled();
       expect(tasks.updateWhere).not.toHaveBeenCalled();
     },
   );
@@ -349,7 +334,7 @@ describe('TaskService', () => {
     const manager = { _id: MANAGER_ID, role: 'manager' };
 
     it('mọi thao tác ghi thành công đều báo cho TaskReadService', async () => {
-      const { service, reads, tasks, userClient } = createHarness();
+      const { service, reads, tasks } = createHarness();
       const invalidate = jest.spyOn(reads, 'invalidateMine');
       const todo = { _id: TASK_ID, assignedTo: USER_ID, status: 'todo' };
       const updated = { _id: TASK_ID };
@@ -358,10 +343,9 @@ describe('TaskService', () => {
       tasks.updateById.mockResolvedValue(updated);
       tasks.updateWhere.mockResolvedValue(updated);
       tasks.deleteById.mockResolvedValue(updated);
-      userClient.exists.mockResolvedValue(true);
 
-      await service.create({ title: 'Mới' }, manager, 'request');
-      await service.assign(TASK_ID, { assignedTo: OTHER_USER_ID }, 'request');
+      await service.create({ title: 'Mới' }, manager);
+      await service.assign(TASK_ID, { assignedTo: OTHER_USER_ID });
       await service.update(TASK_ID, { title: 'Sửa' }, manager);
       await service.updatePriority(TASK_ID, 'high', manager);
       await service.updateStatus(TASK_ID, 'in_progress', manager);
@@ -394,19 +378,18 @@ describe('TaskService', () => {
     });
 
     it('danh sách cá nhân được đọc lại từ DB sau khi có thao tác ghi', async () => {
-      const { service, reads, tasks, userClient } = createHarness();
+      const { service, reads, tasks } = createHarness();
       tasks.findPage.mockResolvedValue({ rows: [{ _id: TASK_ID }], total: 1 });
-      userClient.enrichTasks.mockResolvedValue([{ _id: TASK_ID }]);
       tasks.create.mockResolvedValue({ _id: 'new-task' });
       const user = { _id: USER_ID, role: 'user' };
       const query: MyTaskQueryDto = { page: 1, limit: 20 };
 
-      await reads.findMine(user, query, 'payload', 'request-first');
-      await reads.findMine(user, query, 'payload', 'request-cached');
+      await reads.findMine(user, query);
+      await reads.findMine(user, query);
       expect(tasks.findPage).toHaveBeenCalledTimes(1);
 
-      await service.create({ title: 'new task' }, user, 'request-create');
-      await reads.findMine(user, query, 'payload', 'request-after-write');
+      await service.create({ title: 'new task' }, user);
+      await reads.findMine(user, query);
       expect(tasks.findPage).toHaveBeenCalledTimes(2);
     });
   });

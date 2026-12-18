@@ -1,9 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { QueryFilter, UpdateQuery } from 'mongoose';
 
@@ -15,7 +13,6 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '../../schemas/task.schema';
-import { UserClientService } from '../user-client/user-client.service';
 import { AssignTaskDto } from './dto/assign-task.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -40,24 +37,16 @@ import { TaskRepository } from './task.repository';
 export class TaskService {
   constructor(
     private readonly tasks: TaskRepository,
-    private readonly userClient: UserClientService,
     private readonly taskReadService: TaskReadService,
   ) {}
 
-  async create(dto: CreateTaskDto, user: AuthenticatedUser, requestId: string) {
+  /** Người được giao đã được Gateway kiểm tra tồn tại bên User trước khi gọi tới đây. */
+  async create(dto: CreateTaskDto, user: AuthenticatedUser) {
     try {
       const title = dto.title.trim();
       if (!title) {
         throw new BadRequestException({
           message: 'Tiêu đề không được để trống',
-        });
-      }
-      if (
-        dto.assignedTo &&
-        !(await this.userClient.exists(dto.assignedTo, requestId))
-      ) {
-        throw new BadRequestException({
-          message: 'Người dùng được giao không tồn tại',
         });
       }
       if (dto.deadline) {
@@ -85,7 +74,8 @@ export class TaskService {
     }
   }
 
-  async assign(id: string, dto: AssignTaskDto, requestId: string) {
+  /** Người được giao đã được Gateway kiểm tra tồn tại bên User trước khi gọi tới đây. */
+  async assign(id: string, dto: AssignTaskDto) {
     try {
       assertValidId(id);
       const task = await this.loadTask(id);
@@ -93,18 +83,6 @@ export class TaskService {
         task,
         'Không thể giao lại công việc đã hoàn thành hoặc đã huỷ; hãy mở lại công việc trước',
       );
-      try {
-        if (!(await this.userClient.exists(dto.assignedTo, requestId))) {
-          throw new BadRequestException({
-            message: 'Người dùng được giao không tồn tại',
-          });
-        }
-      } catch (error) {
-        if (error instanceof HttpException) throw error;
-        throw new ServiceUnavailableException({
-          message: 'Không kết nối được dịch vụ người dùng',
-        });
-      }
       const updatedTask = await this.tasks.updateWhere(
         {
           _id: id,
