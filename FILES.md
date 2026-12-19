@@ -155,6 +155,12 @@ Mẫu để chép thành `.env` (file `.env` thật không commit).
 
 Ngoài ra `MONGO_DB_NAME` (không có trong file mẫu) đổi tên database, mặc định `nrapp`. Nest đọc `../.env` (tức `backend/.env`) trước rồi tới `.env` của todo: biến có ở file đầu thì giữ giá trị đó, và biến môi trường thật thắng cả hai file.
 
+`LOG_LEVEL`, `LOG_FORMAT`, `DEPLOYMENT_ENVIRONMENT` (và `NODE_ENV`, mà logger dùng khi thiếu hai biến sau) chỉ có tác dụng khi là biến môi trường thật; ghi trong `.env` không đổi gì.
+
+- Lý do: `appLogger` được tạo lúc import `core.module.ts`, trước khi `ConfigModule` đọc file `.env`. Mọi service Nest khác cũng vậy, trừ Gateway: dòng đầu `main.ts` của Gateway gọi `dotenv.config()` trước mọi import khác.
+- `npm run dev` đặt sẵn `LOG_FORMAT=pretty` và `DEPLOYMENT_ENVIRONMENT=development`; Compose đặt `LOG_FORMAT=json` và `DEPLOYMENT_ENVIRONMENT=production`.
+- Muốn xem log `debug` khi dev: chạy `LOG_LEVEL=debug npm run dev` ở `backend/`.
+
 ### `.gitignore`
 
 Bỏ qua `node_modules`, `dist`, `coverage`, `.env*` (trừ `.env.example`), `*.tsbuildinfo`. File chép từ mẫu Next.js nên còn vài dòng không dùng tới (`.next`, `.vercel`).
